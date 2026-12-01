@@ -1,37 +1,60 @@
-{ inputs, ... }:
+{ self, ... }:
 {
-  imports = [ inputs.treefmt-nix.flakeModule ];
   perSystem =
     { pkgs, ... }:
-    {
-      treefmt = {
-        # Used to find the project root
-        projectRootFile = "flake.lock";
-
-        programs.prettier.enable = true;
-
-        programs.nixfmt.enable = pkgs.stdenv.hostPlatform.system != "riscv64-linux";
-
-        programs.deadnix.enable = true;
-        programs.ruff.check = true;
-        programs.ruff.format = true;
-
-        programs.mdsh.enable = true;
-        programs.mdsh.package =
-          pkgs.runCommand "mdsh"
-            {
-              nativeBuildInputs = [ pkgs.makeWrapper ];
-            }
-            ''
-              mkdir -p $out/bin
-              makeWrapper ${pkgs.lib.getExe pkgs.mdsh} $out/bin/mdsh \
-                --set PATH ${
-                  pkgs.lib.makeBinPath [
-                    pkgs.bash
-                    pkgs.python3
-                  ]
-                }
-            '';
+    let
+      treefmt = pkgs.treefmt.withConfig {
+        runtimeInputs = [
+          pkgs.deadnix
+          pkgs.mdsh
+          pkgs.nixfmt-rs
+          pkgs.prettier
+          pkgs.ruff
+          # mdsh runs the commands embedded in the README
+          pkgs.python3
+        ];
+        settings.formatter = {
+          deadnix = {
+            command = "deadnix";
+            options = [ "--edit" ];
+            includes = [ "*.nix" ];
+          };
+          mdsh = {
+            command = "mdsh";
+            options = [ "--inputs" ];
+            includes = [ "README.md" ];
+          };
+          nixfmt = {
+            command = "nixfmt";
+            includes = [ "*.nix" ];
+          };
+          prettier = {
+            command = "prettier";
+            options = [ "--write" ];
+            includes = [
+              "*.md"
+              "*.yaml"
+              "*.yml"
+            ];
+          };
+          ruff-check = {
+            command = "ruff";
+            options = [
+              "check"
+              "--fix"
+            ];
+            includes = [ "*.py" ];
+          };
+          ruff-format = {
+            command = "ruff";
+            options = [ "format" ];
+            includes = [ "*.py" ];
+          };
+        };
       };
+    in
+    {
+      formatter = treefmt;
+      checks.treefmt = treefmt.check self;
     };
 }
